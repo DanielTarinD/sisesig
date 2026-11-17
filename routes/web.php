@@ -179,4 +179,8 @@ Route::middleware('auth')->group(function () {
         Route::delete('/users/{user}', [UserController::class, 'destroy'])
             ->name('users.destroy');
     });
+
+    // Sincronización de pacientes capturados sin conexión
+    Route::post('/patients/offline-sync', [PatientController::class, 'syncOffline'])
+        ->name('patients.offlineSync');
 });

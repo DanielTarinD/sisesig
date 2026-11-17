@@ -164,6 +164,108 @@ class PatientController extends Controller
             ->with('success', 'Paciente registrado correctamente.');
     }
 
+    /**
+     * Recibe registros capturados localmente cuando el dispositivo vuelve a estar en línea.
+     * client_uuid evita crear dos pacientes si la respuesta de una sincronización se pierde.
+     */
+    public function syncOffline(Request $request)
+    {
+        $request->validate([
+            'items' => ['required', 'array', 'max:100'],
+            'items.*.client_uuid' => ['required', 'uuid'],
+            'items.*.data' => ['required', 'array'],
+        ]);
+
+        $results = [];
+
+        foreach ($request->input('items', []) as $item) {
+            $uuid = $item['client_uuid'];
+            $payload = $item['data'];
+
+            $alreadySynced = \App\Models\OfflinePatientSync::where('client_uuid', $uuid)->first();
+            if ($alreadySynced) {
+                $results[] = [
+                    'client_uuid' => $uuid,
+                    'status' => 'synced',
+                    'patient_id' => $alreadySynced->patient_id,
+                    'message' => 'Este registro ya había sido sincronizado.',
+                ];
+                continue;
+            }
+
+            try {
+                $offlineRequest = Request::create(
+                    '/patients/offline-sync',
+                    'POST',
+                    $payload
+                );
+
+                $data = $this->validatePatient($offlineRequest);
+
+                $duplicates = $this->findPotentialDuplicates(
+                    $data['name'],
+                    $data['date_of_birth']
+                );
+
+                if ($duplicates->isNotEmpty()) {
+                    $results[] = [
+                        'client_uuid' => $uuid,
+                        'status' => 'duplicate-review',
+                        'message' => 'Se encontraron posibles duplicados. Revise el expediente en línea antes de registrar.',
+                    ];
+                    continue;
+                }
+
+                \Illuminate\Support\Facades\DB::transaction(function () use ($data, $payload, $uuid, $request, &$patient) {
+                    // Comprobación adicional dentro de la transacción para evitar dobles envíos.
+                    $existing = \App\Models\OfflinePatientSync::where('client_uuid', $uuid)->first();
+                    if ($existing) {
+                        $patient = Patient::findOrFail($existing->patient_id);
+                        return;
+                    }
+
+                    $data['first_visit_date'] = !empty($payload['first_visit'])
+                        ? ($data['first_visit_date'] ?? now()->toDateString())
+                        : null;
+
+                    unset($data['first_visit']);
+
+                    $patient = Patient::create($data);
+                    $patient->comorbidities()->sync($payload['comorbidities'] ?? []);
+
+                    \App\Models\OfflinePatientSync::create([
+                        'client_uuid' => $uuid,
+                        'patient_id' => $patient->id,
+                        'user_id' => $request->user()->id,
+                    ]);
+                });
+
+                $results[] = [
+                    'client_uuid' => $uuid,
+                    'status' => 'synced',
+                    'patient_id' => $patient->id,
+                    'message' => 'Paciente sincronizado correctamente.',
+                ];
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $results[] = [
+                    'client_uuid' => $uuid,
+                    'status' => 'validation-error',
+                    'message' => collect($e->errors())->flatten()->implode(' '),
+                ];
+            } catch (\Throwable $e) {
+                report($e);
+                $results[] = [
+                    'client_uuid' => $uuid,
+                    'status' => 'server-error',
+                    'message' => 'No fue posible sincronizar este registro. Se conservará en el dispositivo.',
+                ];
+            }
+        }
+
+        return response()->json(['results' => $results]);
+    }
+
+
     public function show(Patient $patient)
     {
         $patient->load(['comorbidities', 'followUps']);
@@ -646,7 +748,7 @@ class PatientController extends Controller
                 'first_visit_date.after_or_equal' =>
                 'La fecha de primera visita no puede ser anterior a la fecha de nacimiento.',
 
-                
+
 
             ]
         );

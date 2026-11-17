@@ -579,12 +579,12 @@
                             <strong>{{ number_format($totalAttendedPatients) }} (100%)</strong>
                         </div>
                         <div class="list-group-item d-flex justify-content-between align-items-center px-0">
-                            <span>Diabetes (incluye ambas)</span>
-                            <strong>{{ number_format($diabetesOnlyPatients + $bothComorbiditiesPatients) }} ({{ number_format(($totalAttendedPatients > 0 ? ($diabetesOnlyPatients + $bothComorbiditiesPatients) * 100 / $totalAttendedPatients : 0), 2) }}%)</strong>
+                            <span>Diabetes (exclusiva)</span>
+                            <strong>{{ number_format($diabetesOnlyPatients) }} ({{ number_format($overallPercentages['diabetes'], 2) }}%)</strong>
                         </div>
                         <div class="list-group-item d-flex justify-content-between align-items-center px-0">
-                            <span>Hipertensión (incluye ambas)</span>
-                            <strong>{{ number_format($hypertensionOnlyPatients + $bothComorbiditiesPatients) }} ({{ number_format(($totalAttendedPatients > 0 ? ($hypertensionOnlyPatients + $bothComorbiditiesPatients) * 100 / $totalAttendedPatients : 0), 2) }}%)</strong>
+                            <span>Hipertensión (exclusiva)</span>
+                            <strong>{{ number_format($hypertensionOnlyPatients) }} ({{ number_format($overallPercentages['hypertension'], 2) }}%)</strong>
                         </div>
                         <div class="list-group-item d-flex justify-content-between align-items-center px-0">
                             <span>Ambas comorbilidades</span>
