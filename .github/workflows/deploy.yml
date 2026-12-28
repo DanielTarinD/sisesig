@@ -1,41 +1,61 @@
-name: Deploy to HostGator
+
+name: Deploy SISESIG to VPS
 
 on:
-  push:
-    branches:
-      - produccion
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-sisesig
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
-      - name: Deploy to HostGator
+      - name: Verificar conexion con VPS
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT }}
+          fingerprint: ${{ secrets.SSH_FINGERPRINT }}
           timeout: 60s
           command_timeout: 10m
-          script_stop: true
           script: |
-            cd /home1/danie981/signos.promueve.site
+            set -eu
 
-            echo "Actualizando código..."
-            git fetch origin
-            git reset --hard origin/produccion
+            cd "${{ secrets.DEPLOY_PATH }}"
 
-            echo "Ejecutando migraciones..."
-            php artisan migrate --force
+            echo "Verificando servidor..."
+            hostname
+            whoami
+            pwd
 
-            echo "Limpiando cachés..."
-            php artisan optimize:clear
+            echo "Verificando PHP..."
+            php -v
 
-            echo "Generando cachés..."
-            php artisan config:cache
-            php artisan route:cache
-            php artisan view:cache
+            echo "Verificando Composer..."
+            composer --version
 
-            echo "Despliegue completado."
+            echo "Verificando repositorio..."
+            git status --short
+            git branch --show-current
+
+            echo "Verificando Laravel..."
+            php artisan --version
+
+            echo "Verificando seguridad..."
+            php artisan about --only=environment
+
+            echo "Verificando disponibilidad..."
+            curl --fail --silent --show-error \
+              https://signos.promueve.site/up
+
+            echo ""
+            echo "Conexion y entorno verificados correctamente."
