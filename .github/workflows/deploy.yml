@@ -2,6 +2,10 @@
 name: Deploy SISESIG to VPS
 
 on:
+  push:
+    branches:
+      - produccion
+
   workflow_dispatch:
 
 permissions:
@@ -13,12 +17,13 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/produccion'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
-      - name: Verificar conexion con VPS
-        uses: appleboy/ssh-action@v1.2.0
+      - name: Desplegar SISESIG en VPS
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
@@ -26,36 +31,6 @@ jobs:
           port: ${{ secrets.SSH_PORT }}
           fingerprint: ${{ secrets.SSH_FINGERPRINT }}
           timeout: 60s
-          command_timeout: 10m
+          command_timeout: 15m
           script: |
-            set -eu
-
-            cd "${{ secrets.DEPLOY_PATH }}"
-
-            echo "Verificando servidor..."
-            hostname
-            whoami
-            pwd
-
-            echo "Verificando PHP..."
-            php -v
-
-            echo "Verificando Composer..."
-            composer --version
-
-            echo "Verificando repositorio..."
-            git status --short
-            git branch --show-current
-
-            echo "Verificando Laravel..."
-            php artisan --version
-
-            echo "Verificando seguridad..."
-            php artisan about --only=environment
-
-            echo "Verificando disponibilidad..."
-            curl --fail --silent --show-error \
-              https://signos.promueve.site/up
-
-            echo ""
-            echo "Conexion y entorno verificados correctamente."
+            bash /home/deploy/scripts/deploy_sisesig.sh
