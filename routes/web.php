@@ -178,6 +178,18 @@ Route::middleware('auth')->group(function () {
 
         Route::delete('/users/{user}', [UserController::class, 'destroy'])
             ->name('users.destroy');
+
+        // Consultar información previa a la eliminación
+        Route::get(
+            '/patients/{patient}/deletion-info',
+            [PatientController::class, 'deletionInfo']
+        )->name('patients.deletionInfo');
+
+        // Eliminar paciente e historial
+        Route::delete(
+            '/patients/{patient}',
+            [PatientController::class, 'destroy']
+        )->name('patients.destroy');
     });
 
     // Sincronización de pacientes capturados sin conexión

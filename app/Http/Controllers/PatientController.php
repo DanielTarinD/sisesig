@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+
 use App\Models\Comorbidity;
 use App\Models\Patient;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 use App\Models\Colonia;
 
@@ -768,5 +772,92 @@ class PatientController extends Controller
         }
 
         return $data;
+    }
+
+    public function deletionInfo(Patient $patient)
+    {
+        return response()->json([
+            'id' => $patient->id,
+            'name' => $patient->name,
+            'follow_ups_count' => $patient->followUps()
+                ->reorder()
+                ->count(),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function destroy(Request $request, Patient $patient)
+    {
+        $data = $request->validate([
+            'confirmed_count' => [
+                'required',
+                'integer',
+                'min:0',
+            ],
+        ]);
+
+        try {
+
+            $result = DB::transaction(function () use ($patient, $data) {
+
+                $patient = Patient::query()
+                    ->lockForUpdate()
+                    ->findOrFail($patient->id);
+
+                $followUpsCount = $patient->followUps()
+                    ->reorder()
+                    ->count();
+
+                // Verificar que el número de atenciones
+                // no haya cambiado desde la confirmación.
+
+                if ($followUpsCount !== (int) $data['confirmed_count']) {
+                    return false;
+                }
+
+                // MySQL eliminará automáticamente los registros
+                // relacionados mediante ON DELETE CASCADE.
+
+                if (! $patient->delete()) {
+                    throw new \RuntimeException(
+                        'No fue posible eliminar el paciente.'
+                    );
+                }
+
+                return true;
+            });
+        } catch (\Throwable $e) {
+
+            report($e);
+
+            return redirect()
+                ->route('patients.index')
+                ->withErrors([
+                    'delete' => 'No fue posible eliminar el paciente.',
+                ]);
+        }
+
+        if (! $result) {
+
+            return redirect()
+                ->route('patients.index')
+                ->withErrors([
+                    'delete' => 'El número de atenciones cambió. '
+                        . 'Confirme nuevamente la eliminación.',
+                ]);
+        }
+
+        Log::notice('Paciente eliminado', [
+            'patient_id' => $patient->id,
+            'user_id' => $request->user()->id,
+            'follow_ups_deleted' => (int) $data['confirmed_count'],
+        ]);
+
+        return redirect()
+            ->route('patients.index')
+            ->with(
+                'success',
+                'El paciente y todo su historial de atenciones '
+                    . 'fueron eliminados correctamente.'
+            );
     }
 }
